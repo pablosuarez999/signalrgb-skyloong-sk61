@@ -57,10 +57,12 @@ On shutdown, the plugin requests the keyboard's base mode.
 
 ## Reconnection and recovery
 
-After detection the plugin waits 750 ms before configuring the keyboard.
-Commands are sent again once if their replies are missing. If communication
-still fails, initialization is scheduled again after one second rather than
-leaving RGB permanently stopped. Shutdown disables these retries.
+After detection the plugin waits two seconds before configuring the keyboard,
+matching the startup delay used by the manufacturer's driver. Commands are
+sent again once if their replies are missing, malformed or fail CRC validation.
+Rejected RGB updates also trigger recovery. If communication still fails,
+initialization is scheduled again after one second rather than leaving RGB
+permanently stopped. Shutdown disables these retries.
 
 Configuration in RAM is lost when the USB cable is disconnected. SignalRGB
 must be running and detect the keyboard again to reapply it.
@@ -69,8 +71,9 @@ must be running and detect the keyboard again to reapply it.
 
 - Confirmed on the tested unit: live color changes, full-keyboard solid RGB
   output, correct brightness, successful plugin initialization in SignalRGB.
-- Included simulated tests cover startup delay, missing USB replies, retry
-  backoff, reinitialization, report-ID formats, shutdown and a new connection.
+- Included simulated tests cover startup delay, missing or rejected USB replies,
+  corrupt and truncated reports, retry backoff, reinitialization, report-ID
+  formats, key tables, brightness, shutdown and a new connection.
 - **The latest reconnect fix still needs physical unplug/replug confirmation.**
 - The Driver-mode Fn table is implemented; physical confirmation of all Fn
   shortcuts after reconnection is still needed.
@@ -95,7 +98,15 @@ The protocol uses 64-byte HID packets plus report ID zero and
 CRC16/CCITT-FALSE. Driver-mode key tables use `0x16`; live-lighting setup uses
 `0x17`; RGB-with-brightness updates use `0x1A`. Every response is consumed to
 avoid filling the keyboard's small USB response queue. Rendering is limited
-to 20 updates per second.
+to 20 updates per second. Global brightness uses the native 0–20 range and
+per-key brightness uses percentages (0–100).
+
+## Screen Ambience placement
+
+The keyboard samples the pixels beneath it in SignalRGB's layout. If a row
+repeats a taskbar or browser-border color, move the keyboard inward or adjust
+the screen-capture area. A fixed-color test can distinguish this from a device
+communication problem.
 
 ## Credits and license
 
