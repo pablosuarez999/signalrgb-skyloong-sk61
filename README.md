@@ -33,6 +33,9 @@ documented above but is not currently enforced by the plugin.
 5. Enable the device and position it in your lighting layout.
 
 `Canvas` follows the active SignalRGB effect. `Forced` uses a fixed color.
+`Startup Color` (soft white by default) lights the keyboard while the effect
+has not supplied its first non-black Canvas frame. After that first frame,
+normal black scenes and fades are respected.
 The public version uses a generic SignalRGB keyboard icon. No manufacturer
 image, driver package, firmware binary or original profile files are included.
 
@@ -58,7 +61,9 @@ On shutdown, the plugin requests the keyboard's base mode.
 ## Reconnection and recovery
 
 After detection the plugin waits two seconds before configuring the keyboard,
-matching the startup delay used by the manufacturer's driver. Commands are
+matching the startup delay used by the manufacturer's driver. Initialization
+performs the USB setup and sends the first RGB frame directly, without waiting
+for the effect's `Render()` callback or a keypress. Commands are
 sent again once if their replies are missing, malformed or fail CRC validation.
 Rejected RGB updates also trigger recovery. If communication still fails,
 initialization is scheduled again after one second rather than leaving RGB
@@ -71,7 +76,8 @@ must be running and detect the keyboard again to reapply it.
 
 - Confirmed on the tested unit: live color changes, full-keyboard solid RGB
   output, correct brightness, successful plugin initialization in SignalRGB.
-- Included simulated tests cover startup delay, missing or rejected USB replies,
+- Included simulated tests cover startup without Render, an initial black Canvas,
+  missing or rejected USB replies,
   corrupt and truncated reports, retry backoff, reinitialization, report-ID
   formats, key tables, brightness, shutdown and a new connection.
 - **The latest reconnect fix still needs physical unplug/replug confirmation.**
@@ -80,6 +86,9 @@ must be running and detect the keyboard again to reapply it.
 - The 61-key LED positions are included; individual per-key correspondence has
   not been visually calibrated key by key.
 - Full PC cold-start behavior has not been tested. Bluetooth is not supported.
+- If a keyboard remains powered while the PC is off and its firmware has put
+  the LEDs to sleep, the latest plugin changes still need validation on that
+  resume path. No device restart or synthetic keystroke is used.
 
 If reporting a problem, include the internal model and firmware version,
 SignalRGB version, the relevant device-console error and what happened. Avoid

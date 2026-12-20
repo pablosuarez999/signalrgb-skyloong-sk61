@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.0
+
+- Initialize the keyboard and submit its first RGB frame directly in Initialize,
+  after the native two-second delay; startup no longer waits for Render.
+- Add the manufacturer's post-mode-change ping before configuring RAM mappings.
+- Show a configurable soft startup color while the Canvas has not yet supplied
+  its first non-black frame, then respect all normal effect output.
+- Recover normally if the initial frame submission fails.
+- Extend tests for startup without Render and startup-color behavior.
+
 ## 0.2.0
 
 - Use native brightness ranges: global 0–20 and per-key 0–100.

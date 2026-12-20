@@ -37,16 +37,18 @@ function seal(bytes) {
   return bytes;
 }
 
-async function harness({ reportId = true, model = 656801884, fault = null, forced = null } = {}) {
-  const state = { now: 10000, writes: [], logs: [], clears: 0, current: [], currentFault: null, faultWrites: 0 };
+async function harness({ reportId = true, model = 656801884, fault = null, forced = null, canvasColor = [10, 20, 30], startupColor = "#202020" } = {}) {
+  const state = { now: 10000, writes: [], logs: [], clears: 0, pauses: [], current: [], currentFault: null, faultWrites: 0, canvasColor };
   Date.now = () => state.now;
   delete globalThis.LightingMode;
   delete globalThis.forcedColor;
+  globalThis.startupColor = startupColor;
   if (forced !== null) {
     globalThis.LightingMode = "Forced";
     globalThis.forcedColor = forced;
   }
   globalThis.device = {
+    pause(milliseconds) { state.pauses.push(milliseconds); state.now += milliseconds; },
     clearReadBuffer() { state.clears++; },
     write(packet, length) {
       assert.equal(length, 65, "HID write includes zero report ID");
@@ -77,7 +79,7 @@ async function harness({ reportId = true, model = 656801884, fault = null, force
       if (state.currentFault === "unrelated") { bytes[0] = 0x18; seal(bytes); }
       return reportId ? [0, ...bytes] : bytes;
     },
-    color() { return [10, 20, 30]; },
+    color(x, y) { return typeof state.canvasColor === "function" ? state.canvasColor(x, y) : state.canvasColor; },
     log(message) { state.logs.push(String(message)); }
   };
   const url = "data:text/javascript;base64," + Buffer.from(source).toString("base64") + "#test-" + importSequence++;
@@ -86,14 +88,10 @@ async function harness({ reportId = true, model = 656801884, fault = null, force
 }
 
 function initialize(h) {
+  const before = h.state.now;
   h.plugin.Initialize();
-  h.plugin.Render();
-  assert.equal(h.state.writes.length, 0, "no traffic before USB startup delay");
-  h.state.now += 1999;
-  h.plugin.Render();
-  assert.equal(h.state.writes.length, 0, "startup delay is two seconds");
-  h.state.now++;
-  h.plugin.Render();
+  assert.equal(h.state.now - before, 2000, "Initialize waits for USB startup itself");
+  assert.equal(h.state.pauses.at(-1), 2000, "startup delay is two seconds");
 }
 
 function assertInitialized(h, expected = 1) {
@@ -124,10 +122,11 @@ async function test(name, callback) {
     delete globalThis.device;
     delete globalThis.LightingMode;
     delete globalThis.forcedColor;
+    delete globalThis.startupColor;
   }
 }
 
-await test("USB startup, valid CRC replies, mode/config zero status and LED exports", async () => {
+await test("Initialize boots USB without Render, accepts valid CRC/zero mode status and exports LEDs", async () => {
   const h = await harness();
   assert.equal(h.plugin.Validate({ interface: 1, usage_page: 0xff00, usage: 0x50 }), true);
   assert.equal(h.plugin.Validate({ interface: 0, usage_page: 1, usage: 6 }), false);
@@ -140,7 +139,10 @@ await test("USB startup, valid CRC replies, mode/config zero status and LED expo
   initialize(h);
   assertInitialized(h);
   assert.equal(h.state.clears, 1);
-  assert.ok(h.state.writes.some(p => p[1] === 0x0b && p[2] === 5));
+  const modeIndex = h.state.writes.findIndex(p => p[1] === 0x0b && p[2] === 5);
+  assert.ok(modeIndex >= 0);
+  assert.equal(h.state.writes[modeIndex + 1][1], 0x0c, "official post-mode ping occurs before configuration");
+  assert.ok(h.state.writes.some(p => p[1] === 0x1a && p[2] === 2), "Initialize commits its first frame");
 });
 
 await test("Fn arrows/F1-F12 are sent as complete RAM tables", async () => {
@@ -178,14 +180,78 @@ await test("Canvas frame uses native brightness and updates all 61 mapped LEDs",
   assert.equal(h.state.writes.length, count, "render is capped at 20 FPS");
 });
 
-await test("Forced color produces RGB bytes without reading the Canvas", async () => {
+await test("Initialize sends a non-black Forced frame without any Render or Canvas call", async () => {
   const h = await harness({ forced: "#1234ab" });
   globalThis.device.color = () => { throw new Error("Canvas must not be sampled in Forced mode"); };
   initialize(h);
-  h.state.now += 50;
-  h.plugin.Render();
+  assertInitialized(h);
   const frame = bufferFromWrites(h.state.writes, 0x1a, 1, 528);
   assert.deepEqual(frame.slice(0, 4), [0x12, 0x34, 0xab, 100]);
+  assert.ok(h.state.writes.some(p => p[1] === 0x1a && p[2] === 2));
+});
+
+await test("initial black Canvas lights all mapped keys with the neutral startup color without Render", async () => {
+  const h = await harness({ canvasColor: [0, 0, 0] });
+  initialize(h);
+  assertInitialized(h);
+  const frame = bufferFromWrites(h.state.writes, 0x1a, 1, 528);
+  for (const index of [0, 13, 28, 40, 52, 53, 54, 55, 57, 59, 60, 61, 62]) {
+    assert.deepEqual(frame.slice(index * 4, index * 4 + 4), [32, 32, 32, 100]);
+  }
+  assert.equal(frame.filter((_, i) => i % 4 === 3 && frame[i] === 100).length, 61);
+});
+
+await test("startup fallback persists until any Canvas pixel is non-black, then later black is respected", async () => {
+  const h = await harness({ canvasColor: [0, 0, 0], startupColor: "#123456" });
+  initialize(h);
+  h.state.now += 10000;
+  h.plugin.Render();
+  let frame = bufferFromWrites(h.state.writes, 0x1a, 1, 528);
+  assert.deepEqual(frame.slice(0, 4), [0x12, 0x34, 0x56, 100], "fallback is not time-limited");
+  h.state.canvasColor = (x, y) => x === 0 && y === 0 ? [4, 0, 0] : [0, 0, 0];
+  h.state.now += 50;
+  h.plugin.Render();
+  frame = bufferFromWrites(h.state.writes, 0x1a, 1, 528);
+  assert.deepEqual(frame.slice(0, 4), [4, 0, 0, 100], "one non-black pixel releases the whole Canvas frame");
+  assert.deepEqual(frame.slice(53 * 4, 53 * 4 + 4), [0, 0, 0, 100], "black keys are forwarded in that same frame");
+  h.state.canvasColor = [0, 0, 0];
+  h.state.now += 50;
+  h.plugin.Render();
+  frame = bufferFromWrites(h.state.writes, 0x1a, 1, 528);
+  assert.deepEqual(frame.slice(0, 4), [0, 0, 0, 100], "subsequent black is intentional");
+});
+
+await test("Forced black never receives the startup fallback, including a later switch to Canvas", async () => {
+  const h = await harness({ forced: "#000000", canvasColor: [0, 0, 0] });
+  initialize(h);
+  let frame = bufferFromWrites(h.state.writes, 0x1a, 1, 528);
+  assert.deepEqual(frame.slice(0, 4), [0, 0, 0, 100]);
+  globalThis.LightingMode = "Canvas";
+  h.state.now += 50;
+  h.plugin.Render();
+  frame = bufferFromWrites(h.state.writes, 0x1a, 1, 528);
+  assert.deepEqual(frame.slice(0, 4), [0, 0, 0, 100], "Forced mode already ended startup waiting");
+});
+
+await test("USB recovery preserves intentional black while a new Initialize restores startup waiting", async () => {
+  const fault = { enabled: false, op: 0x1a, sub: 2, kind: "missing", permanent: true };
+  const h = await harness({ fault });
+  initialize(h);
+  h.state.canvasColor = [0, 0, 0];
+  fault.enabled = true;
+  h.state.now += 50;
+  h.plugin.Render();
+  assert.ok(h.state.logs.some(line => line.includes("recovery scheduled")));
+  fault.enabled = false;
+  h.state.now += 1000;
+  h.plugin.Render();
+  assertInitialized(h, 2);
+  let frame = bufferFromWrites(h.state.writes, 0x1a, 1, 528);
+  assert.deepEqual(frame.slice(0, 4), [0, 0, 0, 100], "recovery does not re-enable fallback");
+  h.plugin.Shutdown();
+  initialize(h);
+  frame = bufferFromWrites(h.state.writes, 0x1a, 1, 528);
+  assert.deepEqual(frame.slice(0, 4), [32, 32, 32, 100], "a new connection starts waiting again");
 });
 
 for (const kind of ["missing", "corrupt", "short", "unrelated", "nak"]) {
@@ -193,10 +259,11 @@ for (const kind of ["missing", "corrupt", "short", "unrelated", "nak"]) {
     const fault = { enabled: false, op: 0x1a, sub: 2, kind, permanent: false };
     const h = await harness({ fault });
     initialize(h);
+    const commits = h.state.writes.filter(p => p[1] === 0x1a && p[2] === 2).length;
     fault.enabled = true;
     h.state.now += 50;
     h.plugin.Render();
-    assert.equal(h.state.writes.filter(p => p[1] === 0x1a && p[2] === 2).length, 2);
+    assert.equal(h.state.writes.filter(p => p[1] === 0x1a && p[2] === 2).length - commits, 2);
     assert.equal(h.state.logs.some(line => line.includes("recovery scheduled")), false, "second attempt recovers the response");
   });
 }
@@ -239,6 +306,25 @@ await test("a valid negative RGB ACK triggers recovery instead of permanent sile
   assertInitialized(h, 2);
 });
 
+await test("a failed initial RGB commit stays unready and retries after backoff without another startup pause", async () => {
+  const fault = { enabled: true, op: 0x1a, sub: 2, kind: "missing", permanent: true };
+  const h = await harness({ forced: "#00ff40", fault });
+  initialize(h);
+  assertInitialized(h, 0);
+  assert.ok(h.state.logs.some(line => line.includes("recovery scheduled")));
+  const before = h.state.writes.length;
+  h.state.now += 999;
+  h.plugin.Render();
+  assert.equal(h.state.writes.length, before, "initial failure respects backoff");
+  fault.enabled = false;
+  h.state.now++;
+  h.plugin.Render();
+  assertInitialized(h);
+  assert.equal(h.state.pauses.length, 1, "recovery does not block for another two seconds");
+  const frame = bufferFromWrites(h.state.writes, 0x1a, 1, 528);
+  assert.deepEqual(frame.slice(0, 4), [0, 255, 64, 100]);
+});
+
 for (const kind of ["short", "corrupt"]) {
   await test("invalid " + kind + " model reply cannot authorize any RAM writes", async () => {
     const fault = { enabled: true, op: 1, sub: 8, kind, permanent: true };
@@ -278,9 +364,7 @@ await test("shutdown restores base mode, cancels retries and a new connection re
   h.plugin.Render();
   assert.equal(h.state.writes.length, end, "shutdown disables pending recovery");
   fault.enabled = false;
-  h.plugin.Initialize();
-  h.state.now += 2000;
-  h.plugin.Render();
+  initialize(h);
   assertInitialized(h, 2);
 });
 
