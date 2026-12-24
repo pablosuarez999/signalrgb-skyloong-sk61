@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.0
+
+- Complete the photographed Fn navigation block: I/O/P for Print Screen,
+  Scroll Lock and Pause; J/K/L for Insert/Home/Page Up; M/comma/period for
+  Delete/Page Down/End.
+- Add Play/Pause, previous/next track, mute and volume down/up on Fn+A/S/D/F/G/H.
+- Add Fn+Esc grave and the native Windows-key lock binding.
+- Enable CRC-checked Fn reports and handle lighting toggle, brightness,
+  pause/resume and preset selection without changing the normal typing map.
+- Q restores SignalRGB lighting; W/E/R select fixed, breathing and rainbow
+  keyboard lighting. Bracket keys cycle those modes.
+- Preserve startup lighting and USB recovery behavior.
+
 ## 0.3.0
 
 - Initialize the keyboard and submit its first RGB frame directly in Initialize,

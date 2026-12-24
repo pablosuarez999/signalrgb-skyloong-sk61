@@ -52,6 +52,32 @@ initialization, so no manual selection of a GK6+ profile is needed.
 | Fn + Menu | Down |
 | Fn + Right Ctrl | Right |
 | Fn + `1` … `0`, `-`, `=` | F1 … F12 |
+| Fn + I / O / P | Print Screen / Scroll Lock / Pause |
+| Fn + J / K / L | Insert / Home / Page Up |
+| Fn + M / `,` / `.` | Delete / Page Down / End |
+| Fn + A / S / D | Play/Pause / Previous track / Next track |
+| Fn + F / G / H | Mute / Volume down / Volume up |
+| Fn + Esc | Grave/backtick key |
+| Fn + Windows | Toggle Windows-key lock |
+| Fn + Backspace | Toggle keyboard lighting |
+| Fn + `;` / `'` | Dim / brighten keyboard lighting (10% steps) |
+| Fn + `\` | Pause/resume keyboard lighting |
+| Fn + `[` / `]` | Previous/next keyboard lighting mode |
+| Fn + Q | Return keyboard lighting to SignalRGB |
+| Fn + W / E / R | Fixed color / Breathing / Rainbow lighting preset |
+
+Navigation and media shortcuts follow the tested keyboard's photographed
+legends. Some stock GK6X revisions put Print Screen on U or exchange End and
+Page Down; this plugin deliberately uses I/O/P and M/comma/period as above.
+Key names refer to physical ANSI positions, so moving keycaps does not remap
+the underlying switches.
+
+The light-icon shortcuts and Q/W/E/R are handled by this plugin using the
+keyboard's Fn reports. Their modes are keyboard-local lighting presets; the
+ordinary typing map stays the same. The fixed/breathing presets use the
+plugin's Forced Color. Fn+Q restores the configured Canvas/Forced mode.
+All lighting state starts enabled, synchronized and at full keyboard brightness
+on initialization. A temporary USB recovery retains the chosen lighting state.
 
 The normal map is initialized to this model's standard keys. Existing custom
 Driver-mode mappings are replaced in RAM while this plugin is active.
@@ -82,7 +108,7 @@ must be running and detect the keyboard again to reapply it.
   formats, key tables, brightness, shutdown and a new connection.
 - **The latest reconnect fix still needs physical unplug/replug confirmation.**
 - The Driver-mode Fn table is implemented; physical confirmation of all Fn
-  shortcuts after reconnection is still needed.
+  navigation/media shortcuts and software lighting controls is still needed.
 - The 61-key LED positions are included; individual per-key correspondence has
   not been visually calibrated key by key.
 - Full PC cold-start behavior has not been tested. Bluetooth is not supported.
@@ -109,6 +135,9 @@ CRC16/CCITT-FALSE. Driver-mode key tables use `0x16`; live-lighting setup uses
 avoid filling the keyboard's small USB response queue. Rendering is limited
 to 20 updates per second. Global brightness uses the native 0–20 range and
 per-key brightness uses percentages (0–100).
+Keyboard reports are enabled with `0x15:03`; valid `0x15:04` physical-key
+bitmaps are consumed while awaiting command acknowledgements. Lighting
+shortcuts act on Fn-modified key-down edges, without injecting OS keystrokes.
 
 ## Screen Ambience placement
 
