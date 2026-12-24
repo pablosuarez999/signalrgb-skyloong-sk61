@@ -24,9 +24,10 @@ iniciarse SignalRGB. Se han tomado las funciones de la foto del teclado.
 | Fn + Q | Volver al efecto configurado en SignalRGB |
 | Fn + W / E / R | Color fijo / respiración / arcoíris |
 
-Los tres modos de Q/W/E/R son perfiles de iluminación del plugin. No cambian
-las teclas normales ni los atajos de navegación/multimedia. El color fijo y
-la respiración usan el color configurado como Forced Color.
+Q recupera la sincronización con SignalRGB. W/E/R son tres modos de
+iluminación del plugin: no cambian las teclas normales ni los atajos de
+navegación/multimedia. El color fijo y la respiración usan el color
+configurado como Forced Color.
 
 Las combinaciones corresponden a posiciones físicas ANSI: cambiar de sitio
 una tapa no cambia lo que emite el interruptor situado debajo.
