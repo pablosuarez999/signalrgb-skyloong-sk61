@@ -107,14 +107,17 @@ must be running and detect the keyboard again to reapply it.
   corrupt and truncated reports, retry backoff, reinitialization, report-ID
   formats, key tables, brightness, shutdown and a new connection.
 - **The latest reconnect fix still needs physical unplug/replug confirmation.**
-- The Driver-mode Fn table is implemented; physical confirmation of all Fn
-  navigation/media shortcuts and software lighting controls is still needed.
+- The Driver-mode Fn table is implemented. Fn+M (Delete) is confirmed on the
+  tested unit; the remaining new navigation/media shortcuts and software
+  lighting controls still need physical confirmation.
 - The 61-key LED positions are included; individual per-key correspondence has
   not been visually calibrated key by key.
 - Full PC cold-start behavior has not been tested. Bluetooth is not supported.
 - If a keyboard remains powered while the PC is off and its firmware has put
   the LEDs to sleep, the latest plugin changes still need validation on that
   resume path. No device restart or synthetic keystroke is used.
+- LEDs going dark after prolonged inactivity is still under investigation;
+  this release does not claim to disable the keyboard's internal idle timer.
 
 If reporting a problem, include the internal model and firmware version,
 SignalRGB version, the relevant device-console error and what happened. Avoid
